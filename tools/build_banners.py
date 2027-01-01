@@ -7,10 +7,11 @@ dans le dépôt et servis par GitHub lui-même.
 """
 
 import base64
+import hashlib
 import io
 import json
-import os
 import re
+import os
 import subprocess
 import sys
 import urllib.request
@@ -343,34 +344,109 @@ def build_projects():
 # --------------------------------------------------------------------------
 # 3. Stack
 # --------------------------------------------------------------------------
+# Une stack tournée data. Chaque entrée est (slug Simple Icons, nom affiché
+# en infobulle). Le slug None signale une vignette dessinée à la main, faute
+# d'icône disponible.
 GROUPS = [
-    ("processing", ["Python", "SQL", "Spark", "pandas"]),
-    ("pipelines", ["Kafka", "Debezium", "Airflow", "dbt"]),
-    ("storage", ["PostgreSQL", "BigQuery", "Parquet", "MongoDB"]),
-    ("platform", ["Docker", "GCP", "GitHub Actions", "Linux"]),
-    ("AI", ["PyTorch", "scikit-learn", "TensorFlow"]),
-    ("web", ["TypeScript", "Next.js", "React", "Node.js"]),
+    ("processing", [("python", "Python"), ("apachespark", "Apache Spark"),
+                    ("pandas", "pandas"), ("numpy", "NumPy")]),
+    ("pipelines", [("apachekafka", "Apache Kafka"),
+                   ("apacheairflow", "Apache Airflow"), (None, "dbt")]),
+    ("storage", [("postgresql", "PostgreSQL"), ("googlebigquery", "BigQuery"),
+                 ("apacheparquet", "Apache Parquet"), ("mongodb", "MongoDB")]),
+    ("platform", [("docker", "Docker"), ("googlecloud", "Google Cloud"),
+                  ("githubactions", "GitHub Actions"), ("linux", "Linux"),
+                  ("git", "Git")]),
+    ("AI", [("pytorch", "PyTorch"), ("scikitlearn", "scikit-learn"),
+            ("tensorflow", "TensorFlow")]),
+    ("analysis", [("jupyter", "Jupyter"), ("grafana", "Grafana"),
+                  ("plotly", "Plotly")]),
 ]
+
+ICON_CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          "icons.json")
+
+
+def lift(hex_colour, floor=0.34):
+    """Éclaircit une couleur trop sombre pour le fond github-dark.
+
+    Plusieurs logos sont quasi noirs — Kafka, pandas, NumPy — et
+    disparaîtraient. La teinte est conservée, seule la clarté monte.
+    """
+    r, g, b = (int(hex_colour[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    if lum >= floor:
+        return hex_colour
+    k = (floor - lum) / (1 - lum)
+    r, g, b = (c + (1 - c) * k for c in (r, g, b))
+    return "#%02x%02x%02x" % tuple(round(c * 255) for c in (r, g, b))
+
+
+def load_icons():
+    """Les tracés Simple Icons, mis en cache dans tools/icons.json.
+
+    Simple Icons est publié sous CC0. Les tracés sont recopiés ici pour que
+    le SVG produit ne dépende d'aucun service : GitHub interdit à une image
+    d'en charger une autre.
+    """
+    if os.path.exists(ICON_CACHE):
+        with io.open(ICON_CACHE, encoding="utf-8") as f:
+            return json.load(f)
+    icons = {}
+    for _, items in GROUPS:
+        for slug, name in items:
+            if slug is None:
+                continue
+            # Le CDN refuse l'agent par défaut d'urllib.
+            req = urllib.request.Request(
+                f"https://cdn.simpleicons.org/{slug}",
+                headers={"User-Agent": "banner-builder"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                doc = r.read().decode("utf-8")
+            paths = re.findall(r'<path d="([^"]+)"', doc)
+            hexa = re.search(r'fill="(#[0-9A-Fa-f]{6})"', doc)
+            icons[slug] = {"d": paths, "fill": hexa.group(1) if hexa else "#ffffff"}
+            print(f"icône récupérée : {slug}")
+    with io.open(ICON_CACHE, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(icons, f, indent=1, sort_keys=True)
+    return icons
+
+
+def draw_icon(icons, slug, name, x, y, size=30):
+    """Une icône de la grille 24×24 de Simple Icons, posée en (x, y)."""
+    tip = f"<title>{esc(name)}</title>"
+    if slug is None:
+        # Pas d'icône Simple Icons pour dbt : un lettrage, pas une copie
+        # de leur logo.
+        return (f'<g>{tip}'
+                f'<rect x="{x}" y="{y + 2}" width="{size}" height="{size - 4}" '
+                f'rx="5" fill="none" stroke="#ff694a" stroke-width="1.6"/>'
+                f'<text x="{x + size / 2}" y="{y + size / 2 + 4}" '
+                f'font-family="{MONO}" font-size="11" font-weight="700" '
+                f'fill="#ff694a" text-anchor="middle">dbt</text></g>')
+    ic = icons[slug]
+    s = size / 24
+    body = "".join(f'<path d="{d}"/>' for d in ic["d"])
+    return (f'<g transform="translate({x},{y}) scale({s:.4f})" '
+            f'fill="{lift(ic["fill"])}">{tip}{body}</g>')
 
 
 def build_stack():
-    top = 64
-    row_h = 40
-    height = top + len(GROUPS) * row_h + 22
-    body = frame(height, "stack", f'ls ~/stack | wc -l   '
-                                  f'{sum(len(v) for _, v in GROUPS)}')
+    icons = load_icons()
+    top = 62
+    row_h = 48
+    pitch = 46
+    height = top + len(GROUPS) * row_h + 20
+    total = sum(len(v) for _, v in GROUPS)
+    body = frame(height, "stack", f'ls ~/stack | wc -l   {total}')
 
     y = top
     for label, items in GROUPS:
-        body.append(text(22, y + 19, label, size=11.5, fill=DIM))
+        body.append(text(22, y + 23, label, size=11.5, fill=DIM))
         x = 132
-        for it in items:
-            w = int(len(it) * 7.3) + 22
-            body.append(f'<rect x="{x}" y="{y + 4}" width="{w}" height="22" rx="11" '
-                        f'fill="{PANEL}" stroke="{BORDER}"/>')
-            body.append(f'<circle cx="{x + 11}" cy="{y + 15}" r="3" fill="{ACCENT}"/>')
-            body.append(text(x + 19, y + 19, it, size=11.5, fill=TEXT))
-            x += w + 8
+        for slug, name in items:
+            body.append(draw_icon(icons, slug, name, x, y + 3))
+            x += pitch
         y += row_h
     return svg(height, body), height
 
