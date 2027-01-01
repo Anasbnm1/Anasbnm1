@@ -1,8 +1,13 @@
 name: Refresh banners
 
-# Redessine la grille de contributions et la liste des dépôts, puis ne
-# commite que si le résultat a bougé. Le hero et la stack ne changent pas
-# d'eux-mêmes : on les laisse tranquilles.
+# Redessine chaque nuit la grille de contributions, puis ne commite que si
+# le dessin a bougé. Le hero et la stack ne changent pas d'eux-mêmes.
+#
+# La liste des dépôts n'en fait pas partie : elle contient un dépôt privé,
+# que le jeton par défaut d'Actions ne peut pas lire. Pour l'ajouter, créer
+# un jeton personnel autorisé à lire les dépôts et le profil, le déposer
+# dans Settings > Secrets > Actions sous le nom BANNERS_TOKEN, puis mettre
+# "year projects" ci-dessous.
 on:
   schedule:
     # Chaque jour, à une minute décalée : les tâches posées à l'heure pile
@@ -12,7 +17,7 @@ on:
     inputs:
       targets:
         description: "Bandeaux à redessiner"
-        default: "year projects"
+        default: "year"
         required: false
 
 permissions:
@@ -40,7 +45,7 @@ jobs:
           # Sans lui, MARSA-VIGIE disparaîtrait de la liste et le script
           # s'arrête plutôt que de publier un bandeau amputé.
           GH_TOKEN: ${{ secrets.BANNERS_TOKEN || secrets.GITHUB_TOKEN }}
-          TARGETS: ${{ inputs.targets || 'year projects' }}
+          TARGETS: ${{ inputs.targets || 'year' }}
         run: python tools/build_banners.py banners $TARGETS
 
       - name: Commiter si ça a bougé
