@@ -431,22 +431,66 @@ def draw_icon(icons, slug, name, x, y, size=30):
             f'fill="{lift(ic["fill"])}">{tip}{body}</g>')
 
 
+CHIP_H = 32          # hauteur d'une vignette
+CHIP_R = 9           # arrondi
+CHIP_ICON = 17       # côté de l'icône dans la vignette
+CHIP_FS = 11.5       # corps du libellé
+CHAR_W = 6.95        # largeur d'un caractère du monospace à ce corps
+
+
+def chip(icons, slug, name, x, y):
+    """Une vignette : l'icône, puis le nom."""
+    pad = 11
+    gap = 8
+    w = round(pad + CHIP_ICON + gap + len(name) * CHAR_W + pad)
+    ic = icons.get(slug) if slug else None
+    tint = lift(ic["fill"]) if ic else "#ff694a"
+
+    parts = [
+        f'<rect x="{x}" y="{y}" width="{w}" height="{CHIP_H}" rx="{CHIP_R}" '
+        f'fill="{PANEL}" stroke="{BORDER}"/>',
+        # Un soupçon de la couleur de l'outil, pour que la vignette ne soit
+        # pas un simple rectangle gris.
+        f'<rect x="{x}" y="{y}" width="{w}" height="{CHIP_H}" rx="{CHIP_R}" '
+        f'fill="{tint}" opacity="0.07"/>',
+    ]
+    iy = y + (CHIP_H - CHIP_ICON) / 2
+    if ic:
+        s = CHIP_ICON / 24
+        paths = "".join(f'<path d="{d}"/>' for d in ic["d"])
+        parts.append(f'<g transform="translate({x + pad},{iy:.1f}) '
+                     f'scale({s:.4f})" fill="{tint}">{paths}</g>')
+    else:
+        # Faute d'icône Simple Icons, une pastille aux couleurs de l'outil
+        # plutôt qu'une copie approximative de son logo.
+        parts.append(
+            f'<rect x="{x + pad}" y="{iy:.1f}" width="{CHIP_ICON}" '
+            f'height="{CHIP_ICON}" rx="5" fill="{tint}"/>')
+        parts.append(
+            f'<circle cx="{x + pad + CHIP_ICON / 2}" cy="{iy + CHIP_ICON / 2:.1f}" '
+            f'r="3.4" fill="{PANEL}"/>')
+    parts.append(text(x + pad + CHIP_ICON + gap, y + CHIP_H / 2 + 4, name,
+                      size=CHIP_FS, fill=TEXT))
+    return f'<g><title>{esc(name)}</title>' + "".join(parts) + "</g>", w
+
+
 def build_stack():
     icons = load_icons()
-    top = 62
-    row_h = 48
-    pitch = 46
+    top = 60
+    row_h = 42
+    left = 132
     height = top + len(GROUPS) * row_h + 20
     total = sum(len(v) for _, v in GROUPS)
     body = frame(height, "stack", f'ls ~/stack | wc -l   {total}')
 
     y = top
     for label, items in GROUPS:
-        body.append(text(22, y + 23, label, size=11.5, fill=DIM))
-        x = 132
+        body.append(text(22, y + CHIP_H / 2 + 4, label, size=11.5, fill=DIM))
+        x = left
         for slug, name in items:
-            body.append(draw_icon(icons, slug, name, x, y + 3))
-            x += pitch
+            markup, w = chip(icons, slug, name, x, y)
+            body.append(markup)
+            x += w + 8
         y += row_h
     return svg(height, body), height
 
