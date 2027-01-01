@@ -204,10 +204,22 @@ def build_hero():
 
 
 # --------------------------------------------------------------------------
-# 2. About : un git log du parcours
+# 2. Projets : les dépôts retenus
 # --------------------------------------------------------------------------
 MONTHS_FR = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.",
              "août", "sept.", "oct.", "nov.", "déc."]
+
+# Les seuls dépôts affichés. Tout le reste est ignoré, public ou non.
+# Pour en ajouter un, écrire son nom ici ; la casse est indifférente.
+SHOWN = [
+    "mercato",
+    "flight-traffic-pipeline",
+    "MARSA-VIGIE",
+    "DocPlant-InnovX",
+    "DocPlant-App-InnovX",
+    "iDeliver",
+    "EdubeProject",
+]
 
 # Descriptions maison pour les dépôts qui n'en portent pas sur GitHub.
 BLURBS = {
@@ -219,13 +231,17 @@ BLURBS = {
 
 
 def fetch_repos():
-    """Tous les dépôts, privés compris. Seuls les noms des privés sortent
-    d'ici : leur contenu reste fermé."""
+    """Les dépôts de SHOWN, privés compris, du plus récemment poussé au plus
+    ancien. D'un dépôt privé ne sort que son nom : son contenu reste fermé."""
     raw = subprocess.run(
         ["gh", "repo", "list", USER, "--limit", "100", "--json",
          "name,isPrivate,primaryLanguage,pushedAt,description"],
         capture_output=True, text=True, check=True).stdout
-    repos = [r for r in json.loads(raw) if r["name"].lower() != USER.lower()]
+    keep = {n.lower() for n in SHOWN}
+    repos = [r for r in json.loads(raw) if r["name"].lower() in keep]
+    missing = keep - {r["name"].lower() for r in repos}
+    if missing:
+        print("introuvables, ignorés :", ", ".join(sorted(missing)))
     repos.sort(key=lambda r: r["pushedAt"], reverse=True)
     return repos
 
@@ -242,7 +258,7 @@ def build_projects():
     top = 60
     line_h = 26
     height = top + len(repos) * line_h + 50
-    body = frame(height, "projets", f'gh repo list --limit {len(repos)}')
+    body = frame(height, "projets", 'gh repo list')
 
     col_lang, col_desc = 268, 372
     desc_max = int((W - 96 - col_desc) / 6.9)
@@ -273,12 +289,14 @@ def build_projects():
         y += line_h
 
     pub = sum(1 for r in repos if not r["isPrivate"])
+    priv = len(repos) - pub
+    note = f"{pub} dépôt{'s' if pub > 1 else ''} public{'s' if pub > 1 else ''}"
+    if priv:
+        note += (f", {priv} privé{'s' if priv > 1 else ''} — "
+                 f"nom visible, code fermé")
     y += 8
     body.append(f'<line x1="22" y1="{y}" x2="{W - 22}" y2="{y}" stroke="{BORDER}"/>')
-    body.append(text(22, y + 22,
-                     f"{pub} dépôts publics, {len(repos) - pub} privés. "
-                     f"Les privés sont listés par leur nom ; leur code reste fermé.",
-                     size=11.5, fill=MUTED))
+    body.append(text(22, y + 22, note + ".", size=11.5, fill=MUTED))
     return svg(height, body), height
 
 
