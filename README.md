@@ -4,8 +4,6 @@
 
 <p align="center"><img src="banners/stack.svg" width="100%" alt="Data stack" /></p>
 
-<p align="center"><img src="banners/year.svg" width="100%" alt="This year's contributions" /></p>
-
 ---
 
 ### `worth a look`

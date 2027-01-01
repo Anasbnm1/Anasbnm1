@@ -552,68 +552,10 @@ def build_stack():
 
 
 # --------------------------------------------------------------------------
-# 4. Année de contributions
-# --------------------------------------------------------------------------
-def fetch_calendar():
-    q = ('query{user(login:"%s"){contributionsCollection{contributionCalendar{'
-         'totalContributions weeks{firstDay contributionDays{contributionCount '
-         'weekday date}}}}}}' % USER)
-    raw = subprocess.run(["gh", "api", "graphql", "-f", f"query={q}"],
-                         capture_output=True, text=True, check=True).stdout
-    return json.loads(raw)["data"]["user"]["contributionsCollection"]["contributionCalendar"]
-
-
-def build_year(cal):
-    cell, gap = 11, 3
-    step = cell + gap
-    weeks = cal["weeks"]
-    top = 78
-    left = 52
-    height = top + 7 * step + 62
-
-    body = frame(height, "the year", f'{cal["totalContributions"]} contributions')
-
-    counts = [d["contributionCount"] for w in weeks for d in w["contributionDays"]]
-    peak = max(counts) if counts else 1
-
-    seen, last_wi = set(), -99
-    for wi, w in enumerate(weeks):
-        m = int(w["firstDay"][5:7])
-        # Une étiquette par mois, et jamais deux collées.
-        if m not in seen and wi - last_wi >= 3 and wi < len(weeks) - 2:
-            seen.add(m)
-            last_wi = wi
-            body.append(text(left + wi * step, top - 8, MONTHS[m - 1],
-                             size=10, fill=DIM))
-
-    for di, lbl in ((1, "Mon"), (3, "Wed"), (5, "Fri")):
-        body.append(text(left - 10, top + di * step + cell - 1, lbl,
-                         size=10, fill=DIM, anchor="end"))
-
-    for wi, w in enumerate(weeks):
-        for d in w["contributionDays"]:
-            n = d["contributionCount"]
-            if n == 0:
-                lv = 0
-            else:
-                lv = min(4, 1 + int(3 * (n - 1) / max(1, peak - 1)))
-            body.append(
-                f'<rect x="{left + wi * step}" y="{top + d["weekday"] * step}" '
-                f'width="{cell}" height="{cell}" rx="2" fill="{RED[lv]}"/>')
-
-    y = top + 7 * step + 26
-    body.append(text(22, y + 4, "mercato is under way — the grid fills up "
-                                "week by week.", size=11.5, fill=MUTED))
-    x = W - 22 - 5 * (cell + 3) - 62
-    body.append(text(x - 8, y + 4, "less", size=10, fill=DIM, anchor="end"))
-    for i, c in enumerate(RED):
-        body.append(f'<rect x="{x + i * (cell + 3)}" y="{y - 5}" width="{cell}" '
-                    f'height="{cell}" rx="2" fill="{c}"/>')
-    body.append(text(x + 5 * (cell + 3) + 4, y + 4, "more", size=10, fill=DIM))
-    return svg(height, body), height
-
-
-TARGETS = ("hero", "projects", "stack", "year", "cards", "about", "contact")
+# « year » a disparu : GitHub dessine déjà sa propre grille de
+# contributions sous le README, en direct, et rien ne permet de la
+# masquer. En garder une copie ici faisait doublon.
+TARGETS = ("hero", "projects", "stack", "cards", "about", "contact")
 
 
 def main():
@@ -640,8 +582,6 @@ def main():
         built.append(("projects.svg", *build_projects(), W))
     if "stack" in want:
         built.append(("stack.svg", *build_stack(), W))
-    if "year" in want:
-        built.append(("year.svg", *build_year(fetch_calendar()), W))
     if "cards" in want:
         # Un décalage par carte : les trois fichiers se chargent ensemble,
         # c'est ce retard interne qui donne la cascade.
