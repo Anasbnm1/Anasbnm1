@@ -69,14 +69,32 @@ def svg(height, body, width=W):
             + "".join(body) + "</svg>")
 
 
-def pixel_block(lines, cols, font_path="C:/Windows/Fonts/seguibl.ttf"):
+# Une grasse bien pleine, pour que les lettres tiennent en gros pixels.
+# La première disponible gagne : poste Windows, puis runner Linux.
+FONTS = [
+    "C:/Windows/Fonts/seguibl.ttf",          # Segoe UI Black
+    "C:/Windows/Fonts/arialbd.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+]
+
+
+def pick_font():
+    for path in FONTS:
+        if os.path.exists(path):
+            return path
+    raise SystemExit("aucune police grasse trouvée parmi : "
+                     + ", ".join(FONTS))
+
+
+def pixel_block(lines, cols, font_path=None):
     """Rend plusieurs lignes en une grille d'intensités large de `cols`.
 
     Les lignes partagent la même échelle : la plus longue occupe toute la
     largeur, les autres gardent leur proportion réelle.
     """
     size = 64
-    font = ImageFont.truetype(font_path, size)
+    font = ImageFont.truetype(font_path or pick_font(), size)
     probe = ImageDraw.Draw(Image.new("L", (10, 10)))
     boxes = [probe.textbbox((0, 0), ln, font=font) for ln in lines]
     width = max(b[2] - b[0] for b in boxes)
@@ -282,7 +300,11 @@ def fetch_repos():
     repos = [r for r in json.loads(raw) if r["name"].lower() in keep]
     missing = keep - {r["name"].lower() for r in repos}
     if missing:
-        print("introuvables, ignorés :", ", ".join(sorted(missing)))
+        # Mieux vaut échouer que publier un bandeau amputé : un dépôt
+        # manquant signale presque toujours un jeton sans accès aux privés.
+        raise SystemExit(
+            "dépôts de SHOWN introuvables : " + ", ".join(sorted(missing))
+            + "\nSi l'un d'eux est privé, le jeton doit pouvoir le lire.")
     repos.sort(key=lambda r: r["pushedAt"], reverse=True)
     return repos
 
@@ -580,27 +602,47 @@ def build_year(cal):
     return svg(height, body), height
 
 
+TARGETS = ("hero", "projects", "stack", "year")
+
+
 def main():
-    out = sys.argv[1] if len(sys.argv) > 1 else "banners"
+    """    python build_banners.py [dossier] [cible ...]
+
+    Sans cible, tout est reconstruit. La mise à jour planifiée ne demande
+    que `year projects`, les deux seuls qui changent d'eux-mêmes.
+    """
+    args = sys.argv[1:]
+    out = args[0] if args else "banners"
+    want = [a for a in args[1:] if a in TARGETS] or list(TARGETS)
+    unknown = [a for a in args[1:] if a not in TARGETS]
+    if unknown:
+        raise SystemExit(f"cible inconnue : {', '.join(unknown)} — "
+                         f"attendu : {', '.join(TARGETS)}")
     os.makedirs(out, exist_ok=True)
-    cal = fetch_calendar()
-    hero, hero_h = build_hero()
-    built = [
-        ("hero.svg", hero, hero_h, HERO_W),
-        ("projects.svg", *build_projects(), W),
-        ("stack.svg", *build_stack(), W),
-        ("year.svg", *build_year(cal), W),
-    ]
+
+    built = []
+    hero_h = None
+    if "hero" in want:
+        hero, hero_h = build_hero()
+        built.append(("hero.svg", hero, hero_h, HERO_W))
+    if "projects" in want:
+        built.append(("projects.svg", *build_projects(), W))
+    if "stack" in want:
+        built.append(("stack.svg", *build_stack(), W))
+    if "year" in want:
+        built.append(("year.svg", *build_year(fetch_calendar()), W))
+
     for name, markup, h, w in built:
         with open(os.path.join(out, name), "w", encoding="utf-8") as f:
             f.write(markup)
         print(f"{name:16} {w}x{h}  {len(markup) / 1024:.1f} Ko")
 
     # La photo, calée sur la hauteur exacte du hero pour s'aligner avec lui
-    avatar = build_avatar(hero_h)
-    avatar.save(os.path.join(out, "avatar.png"), optimize=True)
-    print(f"{'avatar.png':16} {avatar.width}x{avatar.height}  "
-          f"{os.path.getsize(os.path.join(out, 'avatar.png')) / 1024:.1f} Ko")
+    if hero_h is not None:
+        avatar = build_avatar(hero_h)
+        avatar.save(os.path.join(out, "avatar.png"), optimize=True)
+        print(f"{'avatar.png':16} {avatar.width}x{avatar.height}  "
+              f"{os.path.getsize(os.path.join(out, 'avatar.png')) / 1024:.1f} Ko")
 
     clean_readme_urls(out)
 
