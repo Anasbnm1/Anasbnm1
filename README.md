@@ -1,10 +1,10 @@
-<p align="center"><img src="banners/avatar.png?v=effe64d0" width="140" alt="Anas Benmoumen" /><img src="banners/hero.svg?v=f4169c32" width="652" alt="Anas Benmoumen — Data Engineer, AI specialisation" /></p>
+<p align="center"><img src="banners/avatar.png" width="140" alt="Anas Benmoumen" /><img src="banners/hero.svg" width="652" alt="Anas Benmoumen — Data Engineer, AI specialisation" /></p>
 
-<p align="center"><img src="banners/projects.svg?v=542fa1cf" width="100%" alt="Repositories" /></p>
+<p align="center"><img src="banners/projects.svg" width="100%" alt="Repositories" /></p>
 
-<p align="center"><img src="banners/stack.svg?v=0316259b" width="100%" alt="Tools I work with" /></p>
+<p align="center"><img src="banners/stack.svg" width="100%" alt="Tools I work with" /></p>
 
-<p align="center"><img src="banners/year.svg?v=3e795265" width="100%" alt="This year's contributions" /></p>
+<p align="center"><img src="banners/year.svg" width="100%" alt="This year's contributions" /></p>
 
 ---
 

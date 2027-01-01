@@ -7,7 +7,7 @@ dans le dépôt et servis par GitHub lui-même.
 """
 
 import base64
-import hashlib
+
 import io
 import json
 import re
@@ -460,38 +460,30 @@ def main():
     print(f"{'avatar.png':16} {avatar.width}x{avatar.height}  "
           f"{os.path.getsize(os.path.join(out, 'avatar.png')) / 1024:.1f} Ko")
 
-    stamp_readme(out)
+    clean_readme_urls(out)
 
 
-def stamp_readme(out, readme="README.md"):
-    """Réécrit les URL du README avec l'empreinte de chaque fichier.
+def clean_readme_urls(out, readme="README.md"):
+    """Retire les `?v=...` que le README aurait pu garder.
 
-    Sans ça, le proxy d'images de GitHub et le cache des navigateurs
-    continuent de servir l'ancienne version : l'URL n'ayant pas changé,
-    ils ne vont pas rechercher le fichier. L'empreinte change avec le
-    contenu, donc une image modifiée est toujours rechargée.
+    Tamponner les URL ne sert à rien pour un fichier du dépôt : GitHub
+    redirige `/raw/...?v=x` vers raw.githubusercontent.com en supprimant la
+    requête, si bien que le navigateur retombe sur l'URL nue. Ce n'est pas
+    gênant, le contenu brut n'étant mis en cache que cinq minutes
+    (`Cache-Control: max-age=300`) : une modification apparaît d'elle-même.
+    La ruse reste nécessaire pour une image servie par un tiers, que le
+    proxy de GitHub garde bien plus longtemps.
     """
     if not os.path.exists(readme):
-        print(f"{readme} absent, URL non tamponnées")
         return
     with io.open(readme, encoding="utf-8") as f:
         src = f.read()
-
-    def rewrite(m):
-        name = m.group(1)
-        path = os.path.join(out, name)
-        if not os.path.exists(path):
-            return m.group(0)
-        with open(path, "rb") as f:
-            digest = hashlib.sha256(f.read()).hexdigest()[:8]
-        return f'src="{out}/{name}?v={digest}"'
-
-    out_src = re.sub(r'src="%s/([\w.-]+)(?:\?v=[0-9a-f]+)?"' % re.escape(out),
-                     rewrite, src)
+    out_src = re.sub(r'(src="%s/[\w.-]+)\?v=[0-9a-f]+"' % re.escape(out),
+                     r'\1"', src)
     if out_src != src:
+        print(f"{readme} : URL nettoyées")
         with io.open(readme, "w", encoding="utf-8", newline="\n") as f:
             f.write(out_src)
-        print(f"{readme} : empreintes mises à jour")
 
 
 if __name__ == "__main__":
