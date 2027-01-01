@@ -61,9 +61,9 @@ def frame(height, title, command):
     return out
 
 
-def svg(height, body):
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" '
-            f'height="{height}" viewBox="0 0 {W} {height}" role="img">'
+def svg(height, body, width=W):
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" '
+            f'height="{height}" viewBox="0 0 {width} {height}" role="img">'
             + "".join(body) + "</svg>")
 
 
@@ -115,25 +115,47 @@ def fade_in(markup, begin, dur=0.5):
             f'begin="{begin:.2f}s" fill="freeze"/></g>')
 
 
-def avatar_data_uri(size=224):
-    """Télécharge l'avatar et le renvoie en data URI, pour que le SVG soit
-    autonome : GitHub bloque les images distantes dans un SVG."""
+def build_avatar(box_h, disc=150, ring=3, scale=2):
+    """Photo de profil ronde sur fond transparent, haute de `box_h`.
+
+    Elle est produite en PNG à part, et non intégrée au SVG : GitHub sert les
+    fichiers bruts avec l'en-tête `Content-Security-Policy: default-src 'none'`,
+    qui bloque toute image imbriquée dans un SVG, data URI comprise. Calée à la
+    même hauteur que le bandeau, elle s'aligne avec lui dans le README.
+    """
+    s = scale
     with urllib.request.urlopen(AVATAR_URL, timeout=30) as r:
-        im = Image.open(io.BytesIO(r.read())).convert("RGB")
-    im = im.resize((size, size), Image.LANCZOS)
-    buf = io.BytesIO()
-    im.save(buf, "JPEG", quality=84, optimize=True)
-    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+        photo = Image.open(io.BytesIO(r.read())).convert("RGB")
+    d = (disc - 2 * ring) * s
+    photo = photo.resize((d, d), Image.LANCZOS)
+
+    mask = Image.new("L", (d * 4, d * 4), 0)
+    ImageDraw.Draw(mask).ellipse((0, 0, d * 4 - 1, d * 4 - 1), fill=255)
+    photo.putalpha(mask.resize((d, d), Image.LANCZOS))
+
+    canvas = Image.new("RGBA", (disc * s, box_h * s), (0, 0, 0, 0))
+    top = (box_h * s - disc * s) // 2
+    rim = Image.new("RGBA", (disc * s * 4, disc * s * 4), (0, 0, 0, 0))
+    ImageDraw.Draw(rim).ellipse(
+        (ring * s * 2, ring * s * 2, disc * s * 4 - ring * s * 2 - 1,
+         disc * s * 4 - ring * s * 2 - 1),
+        outline=(248, 81, 73, 230), width=ring * s * 4)
+    canvas.alpha_composite(rim.resize((disc * s, disc * s), Image.LANCZOS),
+                           (0, top))
+    canvas.alpha_composite(photo, (ring * s, top + ring * s))
+    return canvas.resize((disc, box_h), Image.LANCZOS)
+
+
+HERO_W = 706   # le hero est plus étroit : la photo prend la place à gauche
 
 
 def build_hero():
-    pad = 28
-    av = 130                      # diamètre de la photo
+    pad = 26
     cell, gap = 7, 2
     step = cell + gap
 
-    x0 = pad + av + 30            # la grille commence après la photo
-    cols = (W - pad - x0 + gap) // step
+    x0 = pad
+    cols = (HERO_W - 2 * pad + gap) // step
     grid_w = cols * step - gap
 
     grid = pixel_block(["ANAS", "BENMOUMEN"], cols)
@@ -158,23 +180,12 @@ def build_hero():
 
     y = top + block_h + 26
     height = y + 56
-    av_cy = top + block_h / 2
 
     body = [
-        f'<rect width="{W}" height="{height}" rx="12" fill="{BG}"/>',
-        f'<rect x="0.5" y="0.5" width="{W - 1}" height="{height - 1}" rx="11.5" '
-        f'fill="none" stroke="{BORDER}"/>',
-        f'<defs><clipPath id="av"><circle cx="{pad + av / 2}" cy="{av_cy}" '
-        f'r="{av / 2 - 4}"/></clipPath></defs>',
+        f'<rect width="{HERO_W}" height="{height}" rx="12" fill="{BG}"/>',
+        f'<rect x="0.5" y="0.5" width="{HERO_W - 1}" height="{height - 1}" '
+        f'rx="11.5" fill="none" stroke="{BORDER}"/>',
     ]
-
-    # Photo de profil, avec son anneau rouge
-    photo = (f'<image href="{avatar_data_uri()}" x="{pad + 4}" y="{av_cy - av / 2 + 4}" '
-             f'width="{av - 8}" height="{av - 8}" clip-path="url(#av)" '
-             f'preserveAspectRatio="xMidYMid slice"/>'
-             f'<circle cx="{pad + av / 2}" cy="{av_cy}" r="{av / 2 - 2}" '
-             f'fill="none" stroke="{ACCENT}" stroke-width="2" opacity="0.85"/>')
-    body.append(fade_in(photo, 0.10, dur=0.7))
     body += squares
 
     line = (f'<line x1="{x0}" y1="{y - 4}" x2="{x0 + grid_w}" y2="{y - 4}" '
@@ -189,7 +200,7 @@ def build_hero():
              size=12, fill=ACCENT, anchor="end"),
     ])
     body.append(fade_in(line + info, end, dur=0.6))
-    return svg(height, body), height
+    return svg(height, body, width=HERO_W), height
 
 
 # --------------------------------------------------------------------------
@@ -340,17 +351,23 @@ def main():
     out = sys.argv[1] if len(sys.argv) > 1 else "banners"
     os.makedirs(out, exist_ok=True)
     cal = fetch_calendar()
+    hero, hero_h = build_hero()
     built = [
-        ("hero.svg", build_hero()),
-        ("parcours.svg", build_about()),
-        ("stack.svg", build_stack()),
-        ("annee.svg", build_year(cal)),
+        ("hero.svg", hero, hero_h, HERO_W),
+        ("parcours.svg", *build_about(), W),
+        ("stack.svg", *build_stack(), W),
+        ("annee.svg", *build_year(cal), W),
     ]
-    for name, (markup, h) in built:
-        path = os.path.join(out, name)
-        with open(path, "w", encoding="utf-8") as f:
+    for name, markup, h, w in built:
+        with open(os.path.join(out, name), "w", encoding="utf-8") as f:
             f.write(markup)
-        print(f"{name:16} {W}x{h}  {len(markup) / 1024:.1f} Ko")
+        print(f"{name:16} {w}x{h}  {len(markup) / 1024:.1f} Ko")
+
+    # La photo, calée sur la hauteur exacte du hero pour s'aligner avec lui
+    avatar = build_avatar(hero_h)
+    avatar.save(os.path.join(out, "avatar.png"), optimize=True)
+    print(f"{'avatar.png':16} {avatar.width}x{avatar.height}  "
+          f"{os.path.getsize(os.path.join(out, 'avatar.png')) / 1024:.1f} Ko")
 
 
 if __name__ == "__main__":
