@@ -9,6 +9,11 @@ on:
     # partent en file d'attente chez GitHub et peuvent traîner.
     - cron: "17 4 * * *"
   workflow_dispatch:
+    inputs:
+      targets:
+        description: "Bandeaux à redessiner"
+        default: "year projects"
+        required: false
 
 permissions:
   contents: write
@@ -35,7 +40,8 @@ jobs:
           # Sans lui, MARSA-VIGIE disparaîtrait de la liste et le script
           # s'arrête plutôt que de publier un bandeau amputé.
           GH_TOKEN: ${{ secrets.BANNERS_TOKEN || secrets.GITHUB_TOKEN }}
-        run: python tools/build_banners.py banners year projects
+          TARGETS: ${{ inputs.targets || 'year projects' }}
+        run: python tools/build_banners.py banners $TARGETS
 
       - name: Commiter si ça a bougé
         run: |
