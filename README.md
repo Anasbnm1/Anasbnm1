@@ -23,11 +23,11 @@ Diagnosing a plant's health from a photograph of a leaf, to catch spots and yell
 
 ### `about`
 
-Final-year engineering student at Universiapolis, Agadir, majoring in AI & Big Data. I am heading for **data engineering**, with a specialisation in AI.
+I build the plumbing that carries data from where it is produced to where someone can act on it: ingestion, modelling, orchestration, and the tests that say whether any of it can be trusted.
 
-What draws me to the work is not technical bravado: it is leaving a team able to answer its own questions about its data. My three internships — Dad21 in Agadir, Inooration Labs in Rabat, B.S.A Consulting in Paris — all moved in that direction, from full-stack towards data.
+What keeps me here is not the machinery. It is the moment a team stops waiting on someone else for a number and goes and gets it. Three internships took me there by degrees — full-stack in Paris, data and backend in Rabat, then data, AI and automation in Agadir.
 
-**I am looking for a final-year internship starting March 2027**, in Morocco or abroad.
+Final year at Universiapolis, Agadir, majoring in AI & Big Data. **Open to a graduation internship from March 2027**, in Morocco or abroad.
 
 ---
 
