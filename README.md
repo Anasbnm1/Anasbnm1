@@ -10,29 +10,22 @@
 
 ### `worth a look`
 
-**[mercato](https://github.com/Anasbnm1/mercato)** — `Python` · `Kafka` · `dbt` · `Airflow`<br>
-An end-to-end data platform. Orders from a PostgreSQL shop are captured as change data through Debezium, pushed into Kafka, landed as Parquet, modelled in bronze/silver/gold with dbt and served from BigQuery. The repository publishes a service contract — freshness under 30 minutes, completeness above 99.5 % — checked by dbt tests.
+<p align="center"><a href="https://github.com/Anasbnm1/mercato"><img src="banners/card-mercato.svg" width="100%" alt="mercato: an end-to-end data platform. Postgres change data into Kafka, landed as Parquet, modelled with dbt, served from BigQuery, under a published service contract checked by dbt tests." /></a></p>
 
-**[flight-traffic-pipeline](https://github.com/Anasbnm1/flight-traffic-pipeline)** — `Kafka` · `Spark` · `dbt` · `Grafana`<br>
-A real-time pipeline over OpenSky data: aircraft positions ingested, processed in streaming, modelled with dbt, orchestrated by Airflow and surfaced in Grafana and a Next.js front end.
+<p align="center"><a href="https://github.com/Anasbnm1/flight-traffic-pipeline"><img src="banners/card-flight.svg" width="100%" alt="flight-traffic-pipeline: a real-time pipeline over OpenSky data with Kafka, Spark, dbt, Airflow and Grafana." /></a></p>
 
-**[DocPlant-InnovX](https://github.com/Anasbnm1/DocPlant-InnovX)** — `TypeScript` · `Computer vision`<br>
-Diagnosing a plant's health from a photograph of a leaf, to catch spots and yellowing before a farmer would. First prize at the DAD-21 × HOSMONY 2026 hackathon.
+<p align="center"><a href="https://github.com/Anasbnm1/DocPlant-InnovX"><img src="banners/card-docplant.svg" width="100%" alt="DocPlant-InnovX: diagnosing a plant's health from a photograph of a leaf. First prize at the DAD-21 x HOSMONY 2026 hackathon." /></a></p>
 
 ---
 
-### `about`
-
-I build the plumbing that carries data from where it is produced to where someone can act on it: ingestion, modelling, orchestration, and the tests that say whether any of it can be trusted.
-
-What keeps me here is not the machinery. It is the moment a team stops waiting on someone else for a number and goes and gets it. Three internships took me there by degrees — full-stack in Paris, data and backend in Rabat, then data, AI and automation in Agadir.
-
-Final year at Universiapolis, Agadir, majoring in AI & Big Data. **Open to a graduation internship from March 2027**, in Morocco or abroad.
+<p align="center"><img src="banners/about.svg" width="100%" alt="About. I build the plumbing that carries data from where it is produced to where someone can act on it: ingestion, modelling, orchestration, and the tests that say whether any of it can be trusted. Final year at Universiapolis, Agadir, majoring in AI and Big Data. Open to a graduation internship from March 2027, in Morocco or abroad." /></p>
 
 ---
 
 ### `contact`
 
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-0d1117?style=for-the-badge&logo=linkedin&logoColor=f85149)](https://www.linkedin.com/in/anas-benmoumen-3965602aa/)
-[![Email](https://img.shields.io/badge/Email-0d1117?style=for-the-badge&logo=gmail&logoColor=f85149)](mailto:anas.benmoumen@gmail.com)
-
+<p align="center">
+  <a href="https://www.linkedin.com/in/anas-benmoumen-3965602aa/"><img src="banners/btn-linkedin.svg" height="44" alt="LinkedIn" /></a>
+  <a href="mailto:anas.benmoumen@gmail.com"><img src="banners/btn-email.svg" height="44" alt="Email" /></a>
+  <a href="https://github.com/Anasbnm1"><img src="banners/btn-github.svg" height="44" alt="GitHub" /></a>
+</p>

@@ -427,31 +427,42 @@ def lift(hex_colour, floor=0.34):
     return "#%02x%02x%02x" % tuple(round(c * 255) for c in (r, g, b))
 
 
+# Icônes utilisées hors de la stack : boutons de contact. LinkedIn n'y est
+# pas : Simple Icons a retiré sa marque, et la redessiner serait en faire
+# une contrefaçon. Ce bouton porte un pictogramme générique.
+EXTRA_ICONS = ["gmail", "github"]
+
+
 def load_icons():
     """Les tracés Simple Icons, mis en cache dans tools/icons.json.
 
     Simple Icons est publié sous CC0. Les tracés sont recopiés ici pour que
     le SVG produit ne dépende d'aucun service : GitHub interdit à une image
-    d'en charger une autre.
+    d'en charger une autre. Seules les icônes absentes du cache sont
+    téléchargées, donc ajouter un outil ne refait pas tout le lot.
     """
+    icons = {}
     if os.path.exists(ICON_CACHE):
         with io.open(ICON_CACHE, encoding="utf-8") as f:
-            return json.load(f)
-    icons = {}
-    for _, items in GROUPS:
-        for slug, name in items:
-            if slug is None:
-                continue
-            # Le CDN refuse l'agent par défaut d'urllib.
-            req = urllib.request.Request(
-                f"https://cdn.simpleicons.org/{slug}",
-                headers={"User-Agent": "banner-builder"})
-            with urllib.request.urlopen(req, timeout=30) as r:
-                doc = r.read().decode("utf-8")
-            paths = re.findall(r'<path d="([^"]+)"', doc)
-            hexa = re.search(r'fill="(#[0-9A-Fa-f]{6})"', doc)
-            icons[slug] = {"d": paths, "fill": hexa.group(1) if hexa else "#ffffff"}
-            print(f"icône récupérée : {slug}")
+            icons = json.load(f)
+
+    wanted = [s for _, items in GROUPS for s, _ in items if s]
+    wanted += EXTRA_ICONS
+    missing = [s for s in dict.fromkeys(wanted) if s not in icons]
+    if not missing:
+        return icons
+
+    for slug in missing:
+        # Le CDN refuse l'agent par défaut d'urllib.
+        req = urllib.request.Request(
+            f"https://cdn.simpleicons.org/{slug}",
+            headers={"User-Agent": "banner-builder"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            doc = r.read().decode("utf-8")
+        paths = re.findall(r'<path d="([^"]+)"', doc)
+        hexa = re.search(r'fill="(#[0-9A-Fa-f]{6})"', doc)
+        icons[slug] = {"d": paths, "fill": hexa.group(1) if hexa else "#ffffff"}
+        print(f"icône récupérée : {slug}")
     with io.open(ICON_CACHE, "w", encoding="utf-8", newline="\n") as f:
         json.dump(icons, f, indent=1, sort_keys=True)
     return icons
@@ -602,7 +613,7 @@ def build_year(cal):
     return svg(height, body), height
 
 
-TARGETS = ("hero", "projects", "stack", "year")
+TARGETS = ("hero", "projects", "stack", "year", "cards", "about", "contact")
 
 
 def main():
@@ -631,6 +642,18 @@ def main():
         built.append(("stack.svg", *build_stack(), W))
     if "year" in want:
         built.append(("year.svg", *build_year(fetch_calendar()), W))
+    if "cards" in want:
+        # Un décalage par carte : les trois fichiers se chargent ensemble,
+        # c'est ce retard interne qui donne la cascade.
+        for i, p in enumerate(FEATURED):
+            built.append((p["file"], *build_card(p, base=0.10 + i * 0.16), W))
+    if "about" in want:
+        built.append(("about.svg", *build_about(), W))
+    if "contact" in want:
+        icons = load_icons()
+        for i, (fname, slug, label, _) in enumerate(CONTACT):
+            markup, h, w = build_button(icons, slug, label, base=0.1 + i * 0.09)
+            built.append((fname, markup, h, w))
 
     for name, markup, h, w in built:
         with open(os.path.join(out, name), "w", encoding="utf-8") as f:
@@ -645,6 +668,190 @@ def main():
               f"{os.path.getsize(os.path.join(out, 'avatar.png')) / 1024:.1f} Ko")
 
     clean_readme_urls(out)
+
+
+# --------------------------------------------------------------------------
+# Cartes de projet, panneau « about » et boutons de contact.
+#
+# Ces trois blocs étaient du markdown brut sous les bandeaux, et ça se
+# voyait. Sur GitHub, seule une image peut s'animer : ils deviennent donc
+# des SVG. Chaque carte et chaque bouton est un fichier distinct, enveloppé
+# dans un lien markdown — une image ne peut pas contenir de lien cliquable,
+# mais elle peut en être un tout entière.
+# --------------------------------------------------------------------------
+
+def wrap(s, px, size):
+    """Découpe un texte pour tenir dans `px`, en chasse fixe.
+
+    Une police à chasse fixe rend la largeur prévisible : 0.604 em par
+    caractère, mesuré sur la pile MONO. Pas besoin de mesurer la police
+    réellement utilisée par le navigateur.
+    """
+    limit = max(8, int(px / (size * 0.604)))
+    lines, cur = [], ""
+    for word in s.split():
+        nxt = (cur + " " + word).strip()
+        if len(nxt) > limit and cur:
+            lines.append(cur)
+            cur = word
+        else:
+            cur = nxt
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+RISE = ("<style>"
+        ".e{opacity:0;animation:rise .55s cubic-bezier(.2,.7,.3,1) forwards}"
+        "@keyframes rise{from{opacity:0;transform:translateY(8px)}"
+        "to{opacity:1;transform:translateY(0)}}"
+        ".rail{opacity:0;transform-box:fill-box;transform-origin:top;"
+        "animation:grow .7s cubic-bezier(.2,.7,.3,1) forwards}"
+        "@keyframes grow{from{opacity:0;transform:scaleY(0)}"
+        "to{opacity:1;transform:scaleY(1)}}"
+        "</style>")
+
+FEATURED = [
+    {
+        "file": "card-mercato.svg",
+        "repo": "mercato",
+        "url": "https://github.com/Anasbnm1/mercato",
+        "tech": ["Python", "Kafka", "dbt", "Airflow", "BigQuery"],
+        "desc": "An end-to-end data platform. Orders from a PostgreSQL shop are "
+                "captured as change data, pushed into Kafka, landed as Parquet, "
+                "modelled bronze / silver / gold with dbt and served from BigQuery. "
+                "The repository publishes a service contract: freshness under 30 "
+                "minutes, completeness above 99.5 %, both checked by dbt tests.",
+    },
+    {
+        "file": "card-flight.svg",
+        "repo": "flight-traffic-pipeline",
+        "url": "https://github.com/Anasbnm1/flight-traffic-pipeline",
+        "tech": ["Kafka", "Spark", "dbt", "Grafana"],
+        "desc": "A real-time pipeline over OpenSky data: aircraft positions "
+                "ingested, processed in streaming, modelled with dbt, orchestrated "
+                "by Airflow and surfaced in Grafana and a Next.js front end.",
+    },
+    {
+        "file": "card-docplant.svg",
+        "repo": "DocPlant-InnovX",
+        "url": "https://github.com/Anasbnm1/DocPlant-InnovX",
+        "tech": ["TypeScript", "Computer vision"],
+        "desc": "Diagnosing a plant's health from a photograph of a leaf, to catch "
+                "spots and yellowing before a farmer would. First prize at the "
+                "DAD-21 x HOSMONY 2026 hackathon.",
+    },
+]
+
+
+def build_card(p, base=0.0):
+    """Une carte de projet : filet, nom, technologies, description."""
+    tx = 34
+    lines = wrap(p["desc"], W - tx - 30, 12.5)
+    height = 66 + len(lines) * 19 + 8
+    body = [
+        RISE,
+        f'<rect width="{W}" height="{height}" rx="12" fill="{BG}"/>',
+        f'<rect x="0.5" y="0.5" width="{W - 1}" height="{height - 1}" rx="11.5" '
+        f'fill="none" stroke="{BORDER}"/>',
+        # Le filet rouge se déplie du haut vers le bas, puis le reste suit.
+        f'<rect class="rail" x="16" y="16" width="3" height="{height - 32}" '
+        f'rx="1.5" fill="{ACCENT}" style="animation-delay:{base:.2f}s"/>',
+        f'<g class="e" style="animation-delay:{base + 0.08:.2f}s">'
+        + text(tx, 41, p["repo"], size=15.5, fill=TEXT, weight="700") + "</g>",
+        f'<g class="e" style="animation-delay:{base + 0.34:.2f}s">'
+        + text(W - 24, 41, "open \u2192", size=11, fill=DIM, anchor="end") + "</g>",
+    ]
+
+    cx = tx + len(p["repo"]) * 15.5 * 0.604 + 14
+    for i, tech in enumerate(p["tech"]):
+        w = len(tech) * 6.34 + 16
+        body.append(
+            f'<g class="e" style="animation-delay:{base + 0.14 + i * 0.05:.2f}s">'
+            f'<rect x="{cx:.1f}" y="28" width="{w:.1f}" height="19" rx="6" '
+            f'fill="{PANEL}" stroke="{BORDER}"/>'
+            + text(cx + 8, 41.5, tech, size=10.5, fill=MUTED) + "</g>")
+        cx += w + 6
+
+    y = 66
+    for i, line in enumerate(lines):
+        body.append(
+            f'<g class="e" style="animation-delay:{base + 0.2 + i * 0.07:.2f}s">'
+            + text(tx, y, line, size=12.5, fill=MUTED) + "</g>")
+        y += 19
+    return svg(height, body), height
+
+
+ABOUT = [
+    "I build the plumbing that carries data from where it is produced to where "
+    "someone can act on it: ingestion, modelling, orchestration, and the tests "
+    "that say whether any of it can be trusted.",
+    "What keeps me here is not the machinery. It is the moment a team stops "
+    "waiting on someone else for a number and goes and gets it. Three "
+    "internships took me there by degrees: full-stack in Paris, data and "
+    "backend in Rabat, then data, AI and automation in Agadir.",
+    "Final year at Universiapolis, Agadir, majoring in AI & Big Data. Open to a "
+    "graduation internship from March 2027, in Morocco or abroad.",
+]
+
+
+def build_about():
+    pad, size, lh, gap = 24, 13, 21, 14
+    blocks = [wrap(p, W - 2 * pad - 4, size) for p in ABOUT]
+
+    placed, y = [], 66
+    for bi, block in enumerate(blocks):
+        for line in block:
+            placed.append((y, line, TEXT if bi == len(blocks) - 1 else MUTED))
+            y += lh
+        y += gap
+    height = y - gap - lh + 26
+
+    body = frame(height, "about", "whoami")
+    body.insert(0, RISE)
+    for i, (ly, line, fill) in enumerate(placed):
+        body.append(f'<g class="e" style="animation-delay:{0.12 + i * 0.06:.2f}s">'
+                    + text(pad, ly, line, size=size, fill=fill) + "</g>")
+    return svg(height, body), height
+
+
+# Un « ouvrir ailleurs » neutre, pour les marques sans icône libre.
+OUTBOUND = ["M14 3h7v7h-2V6.41l-9.29 9.3-1.42-1.42 9.3-9.29H14V3z",
+            "M19 19H5V5h5V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 "
+            "2-2v-5h-2v5z"]
+
+CONTACT = [
+    ("btn-linkedin.svg", None, "LinkedIn",
+     "https://www.linkedin.com/in/anas-benmoumen-3965602aa/"),
+    ("btn-email.svg", "gmail", "Email", "mailto:anas.benmoumen@gmail.com"),
+    ("btn-github.svg", "github", "GitHub", "https://github.com/Anasbnm1"),
+]
+
+
+def build_button(icons, slug, label, base=0.0):
+    """Un bouton de contact : icône de marque, libellé, fond teinté."""
+    h, ic, fs, pad, gap = 44, 18, 12.5, 16, 10
+    w = round(pad * 2 + ic + gap + len(label) * fs * 0.604)
+    if slug is None:
+        tint, glyph = "#4a9eff", OUTBOUND   # le bleu de LinkedIn, éclairci
+    else:
+        tint, glyph = lift(icons[slug]["fill"]), icons[slug]["d"]
+    iy = (h - ic) / 2
+    scale = ic / 24
+    paths = "".join(f'<path d="{d}"/>' for d in glyph)
+    body = [
+        RISE,
+        f'<g class="e" style="animation-delay:{base:.2f}s">',
+        f'<rect x="0.5" y="0.5" width="{w - 1}" height="{h - 1}" rx="10" '
+        f'fill="{PANEL}" stroke="{BORDER}"/>',
+        f'<rect x="0.5" y="0.5" width="{w - 1}" height="{h - 1}" rx="10" '
+        f'fill="{tint}" opacity="0.09"/>',
+        f'<g transform="translate({pad},{iy:.1f}) scale({scale:.4f})" '
+        f'fill="{tint}">{paths}</g>',
+        text(pad + ic + gap, h / 2 + 4.5, label, size=fs, fill=TEXT, weight="600"),
+        "</g>",
+    ]
+    return svg(h, body, width=w), h, w
 
 
 def clean_readme_urls(out, readme="README.md"):
