@@ -206,45 +206,79 @@ def build_hero():
 # --------------------------------------------------------------------------
 # 2. About : un git log du parcours
 # --------------------------------------------------------------------------
-COMMITS = [
-    ("eeed527", "(HEAD -> main) mercato : CDC PostgreSQL → Kafka → dbt", "en cours", True),
-    ("dae9fc2", "flight-traffic-pipeline : OpenSky en temps réel", "déc. 2026", False),
-    ("ea6099d", "DocPlant : 1er prix hackathon DAD-21 × HOSMONY", "sept. 2026", False),
-    ("c0a7360", "stage Dad21, Agadir : data, IA, automatisation", "juin 2026", False),
-    ("8d00df5", "stage Inooration Labs, Rabat : data & backend", "juil. 2025", False),
-    ("2432113", "stage B.S.A Consulting, Paris : full-stack", "juil. 2024", False),
-    ("0000000", "init : Universiapolis, IA & Big Data", "2022", False),
-]
+MONTHS_FR = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.",
+             "août", "sept.", "oct.", "nov.", "déc."]
+
+# Descriptions maison pour les dépôts qui n'en portent pas sur GitHub.
+BLURBS = {
+    "flight-traffic-pipeline": "trafic aérien OpenSky en temps réel",
+    "DocPlant-App-InnovX": "l'application mobile de DocPlant",
+    "iDeliver": "application de livraison",
+    "EdubeProject": "plateforme de cours en ligne",
+}
 
 
-def build_about():
-    top = 62
-    line_h = 30
-    height = top + len(COMMITS) * line_h + 52
-    body = frame(height, "parcours", 'git log --oneline')
+def fetch_repos():
+    """Tous les dépôts, privés compris. Seuls les noms des privés sortent
+    d'ici : leur contenu reste fermé."""
+    raw = subprocess.run(
+        ["gh", "repo", "list", USER, "--limit", "100", "--json",
+         "name,isPrivate,primaryLanguage,pushedAt,description"],
+        capture_output=True, text=True, check=True).stdout
+    repos = [r for r in json.loads(raw) if r["name"].lower() != USER.lower()]
+    repos.sort(key=lambda r: r["pushedAt"], reverse=True)
+    return repos
 
-    y = top + 4
-    for i, (sha, msg, when, head) in enumerate(COMMITS):
-        cy = y + 9
-        if i < len(COMMITS) - 1:
-            body.append(f'<line x1="27" y1="{cy + 6}" x2="27" y2="{cy + line_h - 6}" '
-                        f'stroke="{BORDER}" stroke-width="2"/>')
-        body.append(f'<circle cx="27" cy="{cy}" r="5" fill="{BG}" '
-                    f'stroke="{ACCENT if head else DIM}" stroke-width="2"/>')
-        if head:
-            body.append(f'<circle cx="27" cy="{cy}" r="2" fill="{ACCENT}"/>')
-        body.append(text(46, cy + 4, sha, size=12, fill=ACCENT if head else DIM))
-        body.append(text(110, cy + 4, msg, size=12.5,
-                         fill=TEXT if head else MUTED))
-        body.append(text(W - 22, cy + 4, when, size=12, fill=DIM, anchor="end"))
+
+def padlock(x, y, fill):
+    """Petit cadenas vectoriel, pour marquer un dépôt privé."""
+    return (f'<path d="M{x + 1.5} {y + 3.5}a2.5 2.5 0 0 1 5 0v2" fill="none" '
+            f'stroke="{fill}" stroke-width="1.4"/>'
+            f'<rect x="{x}" y="{y + 5}" width="8" height="6" rx="1.4" fill="{fill}"/>')
+
+
+def build_projects():
+    repos = fetch_repos()
+    top = 60
+    line_h = 26
+    height = top + len(repos) * line_h + 50
+    body = frame(height, "projets", f'gh repo list --limit {len(repos)}')
+
+    col_lang, col_desc = 268, 372
+    desc_max = int((W - 96 - col_desc) / 6.9)
+
+    y = top
+    for r in repos:
+        cy = y + 13
+        name, priv = r["name"], r["isPrivate"]
+        if priv:
+            body.append(padlock(24, cy - 9, DIM))
+        else:
+            body.append(f'<circle cx="28" cy="{cy - 4}" r="4" fill="{ACCENT}"/>')
+        body.append(text(46, cy, name, size=12.5,
+                         fill=MUTED if priv else TEXT, weight="700"))
+        lang = (r["primaryLanguage"] or {}).get("name") or "—"
+        body.append(text(col_lang, cy, lang, size=11.5, fill=DIM))
+
+        desc = (r["description"] or BLURBS.get(name, "")).strip()
+        desc = " ".join(desc.split())
+        if len(desc) > desc_max:
+            desc = desc[:desc_max - 1].rstrip(" ,.;:") + "…"
+        body.append(text(col_desc, cy, desc, size=11.5, fill=DIM))
+
+        ym = r["pushedAt"][:7]
+        body.append(text(W - 22, cy,
+                         f"{MONTHS_FR[int(ym[5:7]) - 1]} {ym[:4]}",
+                         size=11.5, fill=DIM, anchor="end"))
         y += line_h
 
-    y += 10
+    pub = sum(1 for r in repos if not r["isPrivate"])
+    y += 8
     body.append(f'<line x1="22" y1="{y}" x2="{W - 22}" y2="{y}" stroke="{BORDER}"/>')
-    body.append(text(22, y + 24,
-                     "Ce qui m'intéresse : rendre les équipes autonomes sur leurs "
-                     "données, pas la prouesse technique.",
-                     size=12.5, fill=MUTED))
+    body.append(text(22, y + 22,
+                     f"{pub} dépôts publics, {len(repos) - pub} privés. "
+                     f"Les privés sont listés par leur nom ; leur code reste fermé.",
+                     size=11.5, fill=MUTED))
     return svg(height, body), height
 
 
@@ -354,7 +388,7 @@ def main():
     hero, hero_h = build_hero()
     built = [
         ("hero.svg", hero, hero_h, HERO_W),
-        ("parcours.svg", *build_about(), W),
+        ("projets.svg", *build_projects(), W),
         ("stack.svg", *build_stack(), W),
         ("annee.svg", *build_year(cal), W),
     ]

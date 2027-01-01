@@ -1,6 +1,6 @@
 <p align="center"><img src="banners/avatar.png" width="150" alt="Anas Benmoumen" /><img src="banners/hero.svg" width="706" alt="Anas Benmoumen — Data Engineer, spécialisation IA" /></p>
 
-<p align="center"><img src="banners/parcours.svg" width="100%" alt="Parcours d'Anas Benmoumen, sous forme de git log" /></p>
+<p align="center"><img src="banners/projets.svg" width="100%" alt="Tous les dépôts d'Anas Benmoumen" /></p>
 
 <p align="center"><img src="banners/stack.svg" width="100%" alt="Stack technique" /></p>
 
@@ -8,7 +8,7 @@
 
 ---
 
-### `projects`
+### `à regarder en premier`
 
 **[mercato](https://github.com/Anasbnm1/mercato)** — `Python` · `Kafka` · `dbt` · `Airflow`<br>
 Plateforme data de bout en bout. Les commandes d'une boutique PostgreSQL sont captées en CDC via Debezium, poussées dans Kafka, stockées en Parquet, modélisées en bronze/silver/gold avec dbt et servies depuis BigQuery. Le dépôt affiche un contrat de service — fraîcheur sous 30 minutes, complétude au-dessus de 99,5 % — vérifié par des tests dbt.
