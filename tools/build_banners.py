@@ -110,11 +110,47 @@ def level(v):
 # --------------------------------------------------------------------------
 # 1. Hero : le nom construit en carrés rouges
 # --------------------------------------------------------------------------
-def fade_in(markup, begin, dur=0.5):
-    """Enveloppe un fragment pour le faire apparaître à `begin` secondes."""
-    return (f'<g opacity="0">{markup}'
-            f'<animate attributeName="opacity" values="0;1" dur="{dur}s" '
-            f'begin="{begin:.2f}s" fill="freeze"/></g>')
+# Durée d'un cycle complet du hero, en secondes.
+CYCLE = 10
+
+# Pour chaque niveau de l'échelle : couleur au repos, couleur vive.
+# Les carrés s'allument en vif, retombent au repos, scintillent à mi-course.
+GLOW = [None,
+        ("#4c1014", "#8b1d24"),
+        ("#8b1d24", "#cf2a33"),
+        ("#cf2a33", "#f85149"),
+        ("#f85149", "#ff9a93")]
+
+
+def hero_css():
+    """Animation en boucle, écrite en CSS plutôt qu'en SMIL.
+
+    GitHub sert les fichiers bruts avec `style-src 'unsafe-inline'`, donc une
+    feuille de style interne au SVG est autorisée et s'anime même quand le SVG
+    est affiché comme une simple image. Chaque carré porte son propre
+    `animation-delay` : c'est ce décalage qui fait la vague.
+    """
+    rules = [
+        f".q{{opacity:0;animation-duration:{CYCLE}s;animation-timing-function:"
+        f"linear;animation-iteration-count:infinite}}",
+        f".t{{animation:t {CYCLE}s linear infinite}}",
+        "@keyframes t{0%,18%{opacity:0}23%{opacity:1}86%{opacity:1}"
+        "90%,100%{opacity:0}}",
+    ]
+    for i in (1, 2, 3, 4):
+        rest, hot = GLOW[i]
+        rules.append(f".l{i}{{animation-name:k{i}}}")
+        rules.append(
+            f"@keyframes k{i}{{"
+            f"0%,1%{{opacity:0;fill:{hot}}}"
+            f"3%{{opacity:1;fill:{hot}}}"
+            f"8%{{fill:{rest}}}"
+            f"47%{{fill:{rest}}}"
+            f"50%{{fill:{hot}}}"
+            f"53%{{fill:{rest}}}"
+            f"86%{{opacity:1;fill:{rest}}}"
+            f"90%,100%{{opacity:0;fill:{rest}}}}}")
+    return "<style>" + "".join(rules) + "</style>"
 
 
 def build_avatar(box_h, disc=140, ring=3, scale=2):
@@ -165,51 +201,51 @@ def build_hero():
     top = 30
     block_h = rows * step - gap
 
-    # Vague diagonale : chaque carré apparaît selon sa position
+    # Vague diagonale : le décalage de chaque carré dépend de sa position
     squares = []
     for ry, row in enumerate(grid):
         for rx, v in enumerate(row):
             lv = level(v)
             if lv == 0:
                 continue
-            t = 0.35 + (rx / cols) * 1.30 + (ry / max(1, rows)) * 0.30
+            t = (rx / cols) * 1.30 + (ry / max(1, rows)) * 0.30
             squares.append(
-                f'<rect x="{x0 + rx * step}" y="{top + ry * step}" '
-                f'width="{cell}" height="{cell}" rx="1.5" fill="{RED[lv]}" '
-                f'opacity="0"><animate attributeName="opacity" values="0;1" '
-                f'dur="0.40s" begin="{t:.2f}s" fill="freeze"/></rect>')
-    end = 0.35 + 1.30 + 0.30 + 0.40
+                f'<rect class="q l{lv}" style="animation-delay:{t:.2f}s" '
+                f'x="{x0 + rx * step}" y="{top + ry * step}" '
+                f'width="{cell}" height="{cell}" rx="1.5" fill="{RED[lv]}"/>')
 
     y = top + block_h + 26
     height = y + 56
 
     body = [
+        hero_css(),
         f'<rect width="{HERO_W}" height="{height}" rx="12" fill="{BG}"/>',
         f'<rect x="0.5" y="0.5" width="{HERO_W - 1}" height="{height - 1}" '
         f'rx="11.5" fill="none" stroke="{BORDER}"/>',
     ]
     body += squares
 
-    line = (f'<line x1="{x0}" y1="{y - 4}" x2="{x0 + grid_w}" y2="{y - 4}" '
-            f'stroke="{BORDER}"/>')
-    info = "".join([
-        text(x0, y + 20, "Data Engineer  ·  spécialisation IA",
-             size=15, fill=TEXT, weight="700"),
-        text(x0 + grid_w, y + 20, "Agadir, Maroc", size=13, fill=MUTED, anchor="end"),
-        text(x0, y + 40, "Universiapolis — 5e année, IA & Big Data",
-             size=12, fill=MUTED),
-        text(x0 + grid_w, y + 40, "PFE disponible mars 2027",
-             size=12, fill=ACCENT, anchor="end"),
-    ])
-    body.append(fade_in(line + info, end, dur=0.6))
+    body.append(
+        '<g class="t">'
+        f'<line x1="{x0}" y1="{y - 4}" x2="{x0 + grid_w}" y2="{y - 4}" '
+        f'stroke="{BORDER}"/>'
+        + text(x0, y + 20, "Data Engineer  ·  AI specialisation",
+               size=15, fill=TEXT, weight="700")
+        + text(x0 + grid_w, y + 20, "Agadir, Morocco",
+               size=13, fill=MUTED, anchor="end")
+        + text(x0, y + 40, "Universiapolis — final year, AI & Big Data",
+               size=12, fill=MUTED)
+        + text(x0 + grid_w, y + 40, "Open to a 2027 graduation internship",
+               size=12, fill=ACCENT, anchor="end")
+        + '</g>')
     return svg(height, body, width=HERO_W), height
 
 
 # --------------------------------------------------------------------------
 # 2. Projets : les dépôts retenus
 # --------------------------------------------------------------------------
-MONTHS_FR = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.",
-             "août", "sept.", "oct.", "nov.", "déc."]
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+          "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 # Les seuls dépôts affichés. Tout le reste est ignoré, public ou non.
 # Pour en ajouter un, écrire son nom ici ; la casse est indifférente.
@@ -225,10 +261,10 @@ SHOWN = [
 
 # Descriptions maison pour les dépôts qui n'en portent pas sur GitHub.
 BLURBS = {
-    "flight-traffic-pipeline": "trafic aérien OpenSky en temps réel",
-    "DocPlant-App-InnovX": "l'application mobile de DocPlant",
-    "iDeliver": "application de livraison",
-    "EdubeProject": "plateforme de cours en ligne",
+    "flight-traffic-pipeline": "live air traffic from OpenSky",
+    "DocPlant-App-InnovX": "the DocPlant mobile app",
+    "iDeliver": "delivery application",
+    "EdubeProject": "online course platform",
 }
 
 
@@ -260,7 +296,7 @@ def build_projects():
     top = 60
     line_h = 26
     height = top + len(repos) * line_h + 50
-    body = frame(height, "projets", 'gh repo list')
+    body = frame(height, "projects", 'gh repo list')
 
     col_lang, col_desc = 268, 372
     desc_max = int((W - 96 - col_desc) / 6.9)
@@ -286,16 +322,16 @@ def build_projects():
 
         ym = r["pushedAt"][:7]
         body.append(text(W - 22, cy,
-                         f"{MONTHS_FR[int(ym[5:7]) - 1]} {ym[:4]}",
+                         f"{MONTHS[int(ym[5:7]) - 1]} {ym[:4]}",
                          size=11.5, fill=DIM, anchor="end"))
         y += line_h
 
     pub = sum(1 for r in repos if not r["isPrivate"])
     priv = len(repos) - pub
-    note = f"{pub} dépôt{'s' if pub > 1 else ''} public{'s' if pub > 1 else ''}"
+    note = f"{pub} public repositor{'ies' if pub > 1 else 'y'}"
     if priv:
-        note += (f", {priv} privé{'s' if priv > 1 else ''} — "
-                 f"nom visible, code fermé")
+        note += (f", {priv} private — "
+                 f"name{'s' if priv > 1 else ''} shown, code closed")
     y += 8
     body.append(f'<line x1="22" y1="{y}" x2="{W - 22}" y2="{y}" stroke="{BORDER}"/>')
     body.append(text(22, y + 22, note + ".", size=11.5, fill=MUTED))
@@ -306,11 +342,11 @@ def build_projects():
 # 3. Stack
 # --------------------------------------------------------------------------
 GROUPS = [
-    ("traitement", ["Python", "SQL", "Spark", "pandas"]),
+    ("processing", ["Python", "SQL", "Spark", "pandas"]),
     ("pipelines", ["Kafka", "Debezium", "Airflow", "dbt"]),
-    ("stockage", ["PostgreSQL", "BigQuery", "Parquet", "MongoDB"]),
-    ("plateforme", ["Docker", "GCP", "GitHub Actions", "Linux"]),
-    ("IA", ["PyTorch", "scikit-learn", "TensorFlow"]),
+    ("storage", ["PostgreSQL", "BigQuery", "Parquet", "MongoDB"]),
+    ("platform", ["Docker", "GCP", "GitHub Actions", "Linux"]),
+    ("AI", ["PyTorch", "scikit-learn", "TensorFlow"]),
     ("web", ["TypeScript", "Next.js", "React", "Node.js"]),
 ]
 
@@ -357,13 +393,11 @@ def build_year(cal):
     left = 52
     height = top + 7 * step + 62
 
-    body = frame(height, "l'année", f'{cal["totalContributions"]} contributions')
+    body = frame(height, "the year", f'{cal["totalContributions"]} contributions')
 
     counts = [d["contributionCount"] for w in weeks for d in w["contributionDays"]]
     peak = max(counts) if counts else 1
 
-    months = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.",
-              "août", "sept.", "oct.", "nov.", "déc."]
     seen, last_wi = set(), -99
     for wi, w in enumerate(weeks):
         m = int(w["firstDay"][5:7])
@@ -371,10 +405,10 @@ def build_year(cal):
         if m not in seen and wi - last_wi >= 3 and wi < len(weeks) - 2:
             seen.add(m)
             last_wi = wi
-            body.append(text(left + wi * step, top - 8, months[m - 1],
+            body.append(text(left + wi * step, top - 8, MONTHS[m - 1],
                              size=10, fill=DIM))
 
-    for di, lbl in ((1, "lun."), (3, "mer."), (5, "ven.")):
+    for di, lbl in ((1, "Mon"), (3, "Wed"), (5, "Fri")):
         body.append(text(left - 10, top + di * step + cell - 1, lbl,
                          size=10, fill=DIM, anchor="end"))
 
@@ -390,14 +424,14 @@ def build_year(cal):
                 f'width="{cell}" height="{cell}" rx="2" fill="{RED[lv]}"/>')
 
     y = top + 7 * step + 26
-    body.append(text(22, y + 4, "Le dépôt mercato avance — la grille se remplit "
-                                "au fil des semaines.", size=11.5, fill=MUTED))
-    x = W - 22 - 5 * (cell + 3) - 74
-    body.append(text(x - 8, y + 4, "moins", size=10, fill=DIM, anchor="end"))
+    body.append(text(22, y + 4, "mercato is under way — the grid fills up "
+                                "week by week.", size=11.5, fill=MUTED))
+    x = W - 22 - 5 * (cell + 3) - 62
+    body.append(text(x - 8, y + 4, "less", size=10, fill=DIM, anchor="end"))
     for i, c in enumerate(RED):
         body.append(f'<rect x="{x + i * (cell + 3)}" y="{y - 5}" width="{cell}" '
                     f'height="{cell}" rx="2" fill="{c}"/>')
-    body.append(text(x + 5 * (cell + 3) + 4, y + 4, "plus", size=10, fill=DIM))
+    body.append(text(x + 5 * (cell + 3) + 4, y + 4, "more", size=10, fill=DIM))
     return svg(height, body), height
 
 
@@ -408,9 +442,9 @@ def main():
     hero, hero_h = build_hero()
     built = [
         ("hero.svg", hero, hero_h, HERO_W),
-        ("projets.svg", *build_projects(), W),
+        ("projects.svg", *build_projects(), W),
         ("stack.svg", *build_stack(), W),
-        ("annee.svg", *build_year(cal), W),
+        ("year.svg", *build_year(cal), W),
     ]
     for name, markup, h, w in built:
         with open(os.path.join(out, name), "w", encoding="utf-8") as f:
