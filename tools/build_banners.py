@@ -259,9 +259,12 @@ SHOWN = [
     "EdubeProject",
 ]
 
-# Descriptions maison pour les dépôts qui n'en portent pas sur GitHub.
+# Descriptions affichées dans le bandeau. Elles passent avant celle que porte
+# le dépôt sur GitHub : celle de DocPlant-InnovX y est en français, et le
+# README est en anglais. Un dépôt absent d'ici garde sa description GitHub.
 BLURBS = {
     "flight-traffic-pipeline": "live air traffic from OpenSky",
+    "DocPlant-InnovX": "leaf photo in, plant health diagnosis out",
     "DocPlant-App-InnovX": "the DocPlant mobile app",
     "iDeliver": "delivery application",
     "EdubeProject": "online course platform",
@@ -314,7 +317,7 @@ def build_projects():
         lang = (r["primaryLanguage"] or {}).get("name") or "—"
         body.append(text(col_lang, cy, lang, size=11.5, fill=DIM))
 
-        desc = (r["description"] or BLURBS.get(name, "")).strip()
+        desc = (BLURBS.get(name) or r["description"] or "").strip()
         desc = " ".join(desc.split())
         if len(desc) > desc_max:
             desc = desc[:desc_max - 1].rstrip(" ,.;:") + "…"
