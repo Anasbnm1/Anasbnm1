@@ -6,12 +6,18 @@ dans le dépôt et servis par GitHub lui-même.
     python build_banners.py [dossier_de_sortie]
 """
 
+import base64
+import io
 import json
 import os
 import subprocess
 import sys
+import urllib.request
 
 from PIL import Image, ImageDraw, ImageFont
+
+AVATAR_URL = ("https://avatars.githubusercontent.com/u/171033059"
+              "?u=535f3d40910dbc4f2d6a5800ce430d8c448e1f77&v=4&s=460")
 
 USER = "Anasbnm1"
 W = 880
@@ -102,42 +108,87 @@ def level(v):
 # --------------------------------------------------------------------------
 # 1. Hero : le nom construit en carrés rouges
 # --------------------------------------------------------------------------
+def fade_in(markup, begin, dur=0.5):
+    """Enveloppe un fragment pour le faire apparaître à `begin` secondes."""
+    return (f'<g opacity="0">{markup}'
+            f'<animate attributeName="opacity" values="0;1" dur="{dur}s" '
+            f'begin="{begin:.2f}s" fill="freeze"/></g>')
+
+
+def avatar_data_uri(size=224):
+    """Télécharge l'avatar et le renvoie en data URI, pour que le SVG soit
+    autonome : GitHub bloque les images distantes dans un SVG."""
+    with urllib.request.urlopen(AVATAR_URL, timeout=30) as r:
+        im = Image.open(io.BytesIO(r.read())).convert("RGB")
+    im = im.resize((size, size), Image.LANCZOS)
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=84, optimize=True)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
 def build_hero():
-    cell, gap, cols = 9, 2, 76
+    pad = 28
+    av = 130                      # diamètre de la photo
+    cell, gap = 7, 2
     step = cell + gap
+
+    x0 = pad + av + 30            # la grille commence après la photo
+    cols = (W - pad - x0 + gap) // step
     grid_w = cols * step - gap
-    x0 = (W - grid_w) // 2
 
     grid = pixel_block(["ANAS", "BENMOUMEN"], cols)
-    y = 32
+    rows = len(grid)
+    top = 30
+    block_h = rows * step - gap
+
+    # Vague diagonale : chaque carré apparaît selon sa position
     squares = []
     for ry, row in enumerate(grid):
         for rx, v in enumerate(row):
             lv = level(v)
             if lv == 0:
                 continue
+            t = 0.35 + (rx / cols) * 1.30 + (ry / max(1, rows)) * 0.30
             squares.append(
-                f'<rect x="{x0 + rx * step}" y="{y + ry * step}" '
-                f'width="{cell}" height="{cell}" rx="2" fill="{RED[lv]}"/>')
-    y += len(grid) * step + 20
+                f'<rect x="{x0 + rx * step}" y="{top + ry * step}" '
+                f'width="{cell}" height="{cell}" rx="1.5" fill="{RED[lv]}" '
+                f'opacity="0"><animate attributeName="opacity" values="0;1" '
+                f'dur="0.40s" begin="{t:.2f}s" fill="freeze"/></rect>')
+    end = 0.35 + 1.30 + 0.30 + 0.40
 
-    height = y + 58
+    y = top + block_h + 26
+    height = y + 56
+    av_cy = top + block_h / 2
+
     body = [
         f'<rect width="{W}" height="{height}" rx="12" fill="{BG}"/>',
         f'<rect x="0.5" y="0.5" width="{W - 1}" height="{height - 1}" rx="11.5" '
         f'fill="none" stroke="{BORDER}"/>',
+        f'<defs><clipPath id="av"><circle cx="{pad + av / 2}" cy="{av_cy}" '
+        f'r="{av / 2 - 4}"/></clipPath></defs>',
     ]
+
+    # Photo de profil, avec son anneau rouge
+    photo = (f'<image href="{avatar_data_uri()}" x="{pad + 4}" y="{av_cy - av / 2 + 4}" '
+             f'width="{av - 8}" height="{av - 8}" clip-path="url(#av)" '
+             f'preserveAspectRatio="xMidYMid slice"/>'
+             f'<circle cx="{pad + av / 2}" cy="{av_cy}" r="{av / 2 - 2}" '
+             f'fill="none" stroke="{ACCENT}" stroke-width="2" opacity="0.85"/>')
+    body.append(fade_in(photo, 0.10, dur=0.7))
     body += squares
-    body.append(f'<line x1="{x0}" y1="{y - 2}" x2="{x0 + grid_w}" y2="{y - 2}" '
-                f'stroke="{BORDER}"/>')
-    body.append(text(x0, y + 22, "Data Engineer  ·  spécialisation IA",
-                     size=15, fill=TEXT, weight="700"))
-    body.append(text(x0 + grid_w, y + 22,
-                     "Agadir, Maroc", size=13, fill=MUTED, anchor="end"))
-    body.append(text(x0, y + 42,
-                     "Universiapolis — 5e année, IA & Big Data", size=12, fill=MUTED))
-    body.append(text(x0 + grid_w, y + 42, "PFE disponible mars 2027",
-                     size=12, fill=ACCENT, anchor="end"))
+
+    line = (f'<line x1="{x0}" y1="{y - 4}" x2="{x0 + grid_w}" y2="{y - 4}" '
+            f'stroke="{BORDER}"/>')
+    info = "".join([
+        text(x0, y + 20, "Data Engineer  ·  spécialisation IA",
+             size=15, fill=TEXT, weight="700"),
+        text(x0 + grid_w, y + 20, "Agadir, Maroc", size=13, fill=MUTED, anchor="end"),
+        text(x0, y + 40, "Universiapolis — 5e année, IA & Big Data",
+             size=12, fill=MUTED),
+        text(x0 + grid_w, y + 40, "PFE disponible mars 2027",
+             size=12, fill=ACCENT, anchor="end"),
+    ])
+    body.append(fade_in(line + info, end, dur=0.6))
     return svg(height, body), height
 
 
