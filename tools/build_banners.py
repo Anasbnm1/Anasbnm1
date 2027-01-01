@@ -7,11 +7,10 @@ dans le dépôt et servis par GitHub lui-même.
 """
 
 import base64
-
 import io
 import json
-import re
 import os
+import re
 import subprocess
 import sys
 import urllib.request
