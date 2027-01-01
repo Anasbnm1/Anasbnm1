@@ -294,39 +294,59 @@ def padlock(x, y, fill):
             f'<rect x="{x}" y="{y + 5}" width="8" height="6" rx="1.4" fill="{fill}"/>')
 
 
+def rows_css(first=0.25, step=0.13, dur=0.55):
+    """Apparition en cascade des lignes de projets.
+
+    Une seule passe, `forwards` : la liste se dessine de haut en bas puis
+    reste en place. Contrairement au hero, qui est décoratif, c'est du
+    contenu — le faire disparaître périodiquement nuirait à la lecture.
+    Le décalage de départ laisse au nom du hero le temps de se construire.
+    """
+    return ("<style>"
+            f".r{{opacity:0;animation:rise {dur}s ease-out forwards}}"
+            "@keyframes rise{from{opacity:0}to{opacity:1}}"
+            "</style>"), first, step
+
+
 def build_projects():
     repos = fetch_repos()
     top = 60
     line_h = 26
     height = top + len(repos) * line_h + 50
+    style, first, step = rows_css()
     body = frame(height, "projects", 'gh repo list')
+    body.insert(0, style)
 
     col_lang, col_desc = 268, 372
     desc_max = int((W - 96 - col_desc) / 6.9)
 
     y = top
-    for r in repos:
+    for i, r in enumerate(repos):
         cy = y + 13
         name, priv = r["name"], r["isPrivate"]
+        row = []
         if priv:
-            body.append(padlock(24, cy - 9, DIM))
+            row.append(padlock(24, cy - 9, DIM))
         else:
-            body.append(f'<circle cx="28" cy="{cy - 4}" r="4" fill="{ACCENT}"/>')
-        body.append(text(46, cy, name, size=12.5,
-                         fill=MUTED if priv else TEXT, weight="700"))
+            row.append(f'<circle cx="28" cy="{cy - 4}" r="4" fill="{ACCENT}"/>')
+        row.append(text(46, cy, name, size=12.5,
+                        fill=MUTED if priv else TEXT, weight="700"))
         lang = (r["primaryLanguage"] or {}).get("name") or "—"
-        body.append(text(col_lang, cy, lang, size=11.5, fill=DIM))
+        row.append(text(col_lang, cy, lang, size=11.5, fill=DIM))
 
         desc = (BLURBS.get(name) or r["description"] or "").strip()
         desc = " ".join(desc.split())
         if len(desc) > desc_max:
             desc = desc[:desc_max - 1].rstrip(" ,.;:") + "…"
-        body.append(text(col_desc, cy, desc, size=11.5, fill=DIM))
+        row.append(text(col_desc, cy, desc, size=11.5, fill=DIM))
 
         ym = r["pushedAt"][:7]
-        body.append(text(W - 22, cy,
-                         f"{MONTHS[int(ym[5:7]) - 1]} {ym[:4]}",
-                         size=11.5, fill=DIM, anchor="end"))
+        row.append(text(W - 22, cy,
+                        f"{MONTHS[int(ym[5:7]) - 1]} {ym[:4]}",
+                        size=11.5, fill=DIM, anchor="end"))
+
+        body.append(f'<g class="r" style="animation-delay:'
+                    f'{first + i * step:.2f}s">' + "".join(row) + "</g>")
         y += line_h
 
     pub = sum(1 for r in repos if not r["isPrivate"])
@@ -336,8 +356,11 @@ def build_projects():
         note += (f", {priv} private — "
                  f"name{'s' if priv > 1 else ''} shown, code closed")
     y += 8
-    body.append(f'<line x1="22" y1="{y}" x2="{W - 22}" y2="{y}" stroke="{BORDER}"/>')
-    body.append(text(22, y + 22, note + ".", size=11.5, fill=MUTED))
+    body.append(
+        f'<g class="r" style="animation-delay:'
+        f'{first + len(repos) * step:.2f}s">'
+        f'<line x1="22" y1="{y}" x2="{W - 22}" y2="{y}" stroke="{BORDER}"/>'
+        + text(22, y + 22, note + ".", size=11.5, fill=MUTED) + "</g>")
     return svg(height, body), height
 
 
