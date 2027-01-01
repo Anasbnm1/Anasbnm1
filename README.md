@@ -1,4 +1,4 @@
-<p align="center"><img src="banners/avatar.png" width="150" alt="Anas Benmoumen" /><img src="banners/hero.svg" width="706" alt="Anas Benmoumen — Data Engineer, spécialisation IA" /></p>
+<p align="center"><img src="banners/avatar.png" width="140" alt="Anas Benmoumen" /><img src="banners/hero.svg" width="652" alt="Anas Benmoumen — Data Engineer, spécialisation IA" /></p>
 
 <p align="center"><img src="banners/projets.svg" width="100%" alt="Tous les dépôts d'Anas Benmoumen" /></p>
 

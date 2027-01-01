@@ -115,7 +115,7 @@ def fade_in(markup, begin, dur=0.5):
             f'begin="{begin:.2f}s" fill="freeze"/></g>')
 
 
-def build_avatar(box_h, disc=150, ring=3, scale=2):
+def build_avatar(box_h, disc=140, ring=3, scale=2):
     """Photo de profil ronde sur fond transparent, haute de `box_h`.
 
     Elle est produite en PNG à part, et non intégrée au SVG : GitHub sert les
@@ -146,7 +146,7 @@ def build_avatar(box_h, disc=150, ring=3, scale=2):
     return canvas.resize((disc, box_h), Image.LANCZOS)
 
 
-HERO_W = 706   # le hero est plus étroit : la photo prend la place à gauche
+HERO_W = 652   # photo (140) + hero (652) = 792, sous la largeur de la colonne README
 
 
 def build_hero():
