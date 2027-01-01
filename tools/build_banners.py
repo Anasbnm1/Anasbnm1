@@ -1,0 +1,306 @@
+"""Génère les bandeaux SVG du profil GitHub d'Anas Benmoumen.
+
+Aucune dépendance à un service extérieur : les SVG produits sont versionnés
+dans le dépôt et servis par GitHub lui-même.
+
+    python build_banners.py [dossier_de_sortie]
+"""
+
+import json
+import os
+import subprocess
+import sys
+
+from PIL import Image, ImageDraw, ImageFont
+
+USER = "Anasbnm1"
+W = 880
+
+# Thème github-dark
+BG = "#0d1117"
+PANEL = "#010409"
+BORDER = "#30363d"
+TEXT = "#e6edf3"
+MUTED = "#7d8590"
+DIM = "#484f58"
+# Échelle de rouges, du vide au plus dense
+RED = ["#161b22", "#4c1014", "#8b1d24", "#cf2a33", "#f85149"]
+ACCENT = "#f85149"
+
+MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace"
+
+
+def esc(s):
+    return (s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+             .replace('"', "&quot;"))
+
+
+def text(x, y, s, size=13, fill=TEXT, weight="400", anchor="start", opacity=None):
+    op = f' opacity="{opacity}"' if opacity is not None else ""
+    return (f'<text x="{x}" y="{y}" font-family="{MONO}" font-size="{size}" '
+            f'fill="{fill}" font-weight="{weight}" text-anchor="{anchor}"{op}>'
+            f'{esc(s)}</text>')
+
+
+def frame(height, title, command):
+    """Cadre commun : fond, bordure, barre de titre."""
+    out = [
+        f'<rect width="{W}" height="{height}" rx="12" fill="{BG}"/>',
+        f'<rect x="0.5" y="0.5" width="{W - 1}" height="{height - 1}" rx="11.5" '
+        f'fill="none" stroke="{BORDER}"/>',
+        f'<rect x="22" y="22" width="10" height="10" rx="2" fill="{ACCENT}"/>',
+        text(42, 31, title, size=13, fill=TEXT, weight="700"),
+        text(W - 22, 31, command, size=12, fill=DIM, anchor="end"),
+    ]
+    return out
+
+
+def svg(height, body):
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" '
+            f'height="{height}" viewBox="0 0 {W} {height}" role="img">'
+            + "".join(body) + "</svg>")
+
+
+def pixel_block(lines, cols, font_path="C:/Windows/Fonts/seguibl.ttf"):
+    """Rend plusieurs lignes en une grille d'intensités large de `cols`.
+
+    Les lignes partagent la même échelle : la plus longue occupe toute la
+    largeur, les autres gardent leur proportion réelle.
+    """
+    size = 64
+    font = ImageFont.truetype(font_path, size)
+    probe = ImageDraw.Draw(Image.new("L", (10, 10)))
+    boxes = [probe.textbbox((0, 0), ln, font=font) for ln in lines]
+    width = max(b[2] - b[0] for b in boxes)
+    gap = int(size * 0.22)
+    heights = [b[3] - b[1] for b in boxes]
+    img = Image.new("L", (width + 4, sum(heights) + gap * (len(lines) - 1) + 4), 0)
+    draw = ImageDraw.Draw(img)
+    y = 2
+    for ln, b, h in zip(lines, boxes, heights):
+        draw.text((2 - b[0], y - b[1]), ln, fill=255, font=font)
+        y += h + gap
+    rows = max(1, round(cols * img.height / img.width))
+    small = img.resize((cols, rows), Image.LANCZOS)
+    px = small.load()
+    return [[px[x, y] for x in range(cols)] for y in range(rows)]
+
+
+def level(v):
+    """Intensité 0-255 vers un indice de l'échelle de rouges."""
+    if v < 40:
+        return 0
+    if v < 100:
+        return 1
+    if v < 160:
+        return 2
+    if v < 215:
+        return 3
+    return 4
+
+
+# --------------------------------------------------------------------------
+# 1. Hero : le nom construit en carrés rouges
+# --------------------------------------------------------------------------
+def build_hero():
+    cell, gap, cols = 9, 2, 76
+    step = cell + gap
+    grid_w = cols * step - gap
+    x0 = (W - grid_w) // 2
+
+    grid = pixel_block(["ANAS", "BENMOUMEN"], cols)
+    y = 32
+    squares = []
+    for ry, row in enumerate(grid):
+        for rx, v in enumerate(row):
+            lv = level(v)
+            if lv == 0:
+                continue
+            squares.append(
+                f'<rect x="{x0 + rx * step}" y="{y + ry * step}" '
+                f'width="{cell}" height="{cell}" rx="2" fill="{RED[lv]}"/>')
+    y += len(grid) * step + 20
+
+    height = y + 58
+    body = [
+        f'<rect width="{W}" height="{height}" rx="12" fill="{BG}"/>',
+        f'<rect x="0.5" y="0.5" width="{W - 1}" height="{height - 1}" rx="11.5" '
+        f'fill="none" stroke="{BORDER}"/>',
+    ]
+    body += squares
+    body.append(f'<line x1="{x0}" y1="{y - 2}" x2="{x0 + grid_w}" y2="{y - 2}" '
+                f'stroke="{BORDER}"/>')
+    body.append(text(x0, y + 22, "Data Engineer  ·  spécialisation IA",
+                     size=15, fill=TEXT, weight="700"))
+    body.append(text(x0 + grid_w, y + 22,
+                     "Agadir, Maroc", size=13, fill=MUTED, anchor="end"))
+    body.append(text(x0, y + 42,
+                     "Universiapolis — 5e année, IA & Big Data", size=12, fill=MUTED))
+    body.append(text(x0 + grid_w, y + 42, "PFE disponible mars 2027",
+                     size=12, fill=ACCENT, anchor="end"))
+    return svg(height, body), height
+
+
+# --------------------------------------------------------------------------
+# 2. About : un git log du parcours
+# --------------------------------------------------------------------------
+COMMITS = [
+    ("eeed527", "(HEAD -> main) mercato : CDC PostgreSQL → Kafka → dbt", "en cours", True),
+    ("dae9fc2", "flight-traffic-pipeline : OpenSky en temps réel", "déc. 2026", False),
+    ("ea6099d", "DocPlant : 1er prix hackathon DAD-21 × HOSMONY", "sept. 2026", False),
+    ("c0a7360", "stage Dad21, Agadir : data, IA, automatisation", "juin 2026", False),
+    ("8d00df5", "stage Inooration Labs, Rabat : data & backend", "juil. 2025", False),
+    ("2432113", "stage B.S.A Consulting, Paris : full-stack", "juil. 2024", False),
+    ("0000000", "init : Universiapolis, IA & Big Data", "2022", False),
+]
+
+
+def build_about():
+    top = 62
+    line_h = 30
+    height = top + len(COMMITS) * line_h + 52
+    body = frame(height, "parcours", 'git log --oneline')
+
+    y = top + 4
+    for i, (sha, msg, when, head) in enumerate(COMMITS):
+        cy = y + 9
+        if i < len(COMMITS) - 1:
+            body.append(f'<line x1="27" y1="{cy + 6}" x2="27" y2="{cy + line_h - 6}" '
+                        f'stroke="{BORDER}" stroke-width="2"/>')
+        body.append(f'<circle cx="27" cy="{cy}" r="5" fill="{BG}" '
+                    f'stroke="{ACCENT if head else DIM}" stroke-width="2"/>')
+        if head:
+            body.append(f'<circle cx="27" cy="{cy}" r="2" fill="{ACCENT}"/>')
+        body.append(text(46, cy + 4, sha, size=12, fill=ACCENT if head else DIM))
+        body.append(text(110, cy + 4, msg, size=12.5,
+                         fill=TEXT if head else MUTED))
+        body.append(text(W - 22, cy + 4, when, size=12, fill=DIM, anchor="end"))
+        y += line_h
+
+    y += 10
+    body.append(f'<line x1="22" y1="{y}" x2="{W - 22}" y2="{y}" stroke="{BORDER}"/>')
+    body.append(text(22, y + 24,
+                     "Ce qui m'intéresse : rendre les équipes autonomes sur leurs "
+                     "données, pas la prouesse technique.",
+                     size=12.5, fill=MUTED))
+    return svg(height, body), height
+
+
+# --------------------------------------------------------------------------
+# 3. Stack
+# --------------------------------------------------------------------------
+GROUPS = [
+    ("traitement", ["Python", "SQL", "Spark", "pandas"]),
+    ("pipelines", ["Kafka", "Debezium", "Airflow", "dbt"]),
+    ("stockage", ["PostgreSQL", "BigQuery", "Parquet", "MongoDB"]),
+    ("plateforme", ["Docker", "GCP", "GitHub Actions", "Linux"]),
+    ("IA", ["PyTorch", "scikit-learn", "TensorFlow"]),
+    ("web", ["TypeScript", "Next.js", "React", "Node.js"]),
+]
+
+
+def build_stack():
+    top = 64
+    row_h = 40
+    height = top + len(GROUPS) * row_h + 22
+    body = frame(height, "stack", f'ls ~/stack | wc -l   '
+                                  f'{sum(len(v) for _, v in GROUPS)}')
+
+    y = top
+    for label, items in GROUPS:
+        body.append(text(22, y + 19, label, size=11.5, fill=DIM))
+        x = 132
+        for it in items:
+            w = int(len(it) * 7.3) + 22
+            body.append(f'<rect x="{x}" y="{y + 4}" width="{w}" height="22" rx="11" '
+                        f'fill="{PANEL}" stroke="{BORDER}"/>')
+            body.append(f'<circle cx="{x + 11}" cy="{y + 15}" r="3" fill="{ACCENT}"/>')
+            body.append(text(x + 19, y + 19, it, size=11.5, fill=TEXT))
+            x += w + 8
+        y += row_h
+    return svg(height, body), height
+
+
+# --------------------------------------------------------------------------
+# 4. Année de contributions
+# --------------------------------------------------------------------------
+def fetch_calendar():
+    q = ('query{user(login:"%s"){contributionsCollection{contributionCalendar{'
+         'totalContributions weeks{firstDay contributionDays{contributionCount '
+         'weekday date}}}}}}' % USER)
+    raw = subprocess.run(["gh", "api", "graphql", "-f", f"query={q}"],
+                         capture_output=True, text=True, check=True).stdout
+    return json.loads(raw)["data"]["user"]["contributionsCollection"]["contributionCalendar"]
+
+
+def build_year(cal):
+    cell, gap = 11, 3
+    step = cell + gap
+    weeks = cal["weeks"]
+    top = 78
+    left = 52
+    height = top + 7 * step + 62
+
+    body = frame(height, "l'année", f'{cal["totalContributions"]} contributions')
+
+    counts = [d["contributionCount"] for w in weeks for d in w["contributionDays"]]
+    peak = max(counts) if counts else 1
+
+    months = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.",
+              "août", "sept.", "oct.", "nov.", "déc."]
+    seen, last_wi = set(), -99
+    for wi, w in enumerate(weeks):
+        m = int(w["firstDay"][5:7])
+        # Une étiquette par mois, et jamais deux collées.
+        if m not in seen and wi - last_wi >= 3 and wi < len(weeks) - 2:
+            seen.add(m)
+            last_wi = wi
+            body.append(text(left + wi * step, top - 8, months[m - 1],
+                             size=10, fill=DIM))
+
+    for di, lbl in ((1, "lun."), (3, "mer."), (5, "ven.")):
+        body.append(text(left - 10, top + di * step + cell - 1, lbl,
+                         size=10, fill=DIM, anchor="end"))
+
+    for wi, w in enumerate(weeks):
+        for d in w["contributionDays"]:
+            n = d["contributionCount"]
+            if n == 0:
+                lv = 0
+            else:
+                lv = min(4, 1 + int(3 * (n - 1) / max(1, peak - 1)))
+            body.append(
+                f'<rect x="{left + wi * step}" y="{top + d["weekday"] * step}" '
+                f'width="{cell}" height="{cell}" rx="2" fill="{RED[lv]}"/>')
+
+    y = top + 7 * step + 26
+    body.append(text(22, y + 4, "Le dépôt mercato avance — la grille se remplit "
+                                "au fil des semaines.", size=11.5, fill=MUTED))
+    x = W - 22 - 5 * (cell + 3) - 74
+    body.append(text(x - 8, y + 4, "moins", size=10, fill=DIM, anchor="end"))
+    for i, c in enumerate(RED):
+        body.append(f'<rect x="{x + i * (cell + 3)}" y="{y - 5}" width="{cell}" '
+                    f'height="{cell}" rx="2" fill="{c}"/>')
+    body.append(text(x + 5 * (cell + 3) + 4, y + 4, "plus", size=10, fill=DIM))
+    return svg(height, body), height
+
+
+def main():
+    out = sys.argv[1] if len(sys.argv) > 1 else "banners"
+    os.makedirs(out, exist_ok=True)
+    cal = fetch_calendar()
+    built = [
+        ("hero.svg", build_hero()),
+        ("parcours.svg", build_about()),
+        ("stack.svg", build_stack()),
+        ("annee.svg", build_year(cal)),
+    ]
+    for name, (markup, h) in built:
+        path = os.path.join(out, name)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(markup)
+        print(f"{name:16} {W}x{h}  {len(markup) / 1024:.1f} Ko")
+
+
+if __name__ == "__main__":
+    main()
